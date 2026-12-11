@@ -561,6 +561,12 @@ function addStarter(textareaId, text) {
 function downloadReflections() {
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF();
+  // The PDF's built-in font covers Western letters and punctuation (curly quotes,
+  // dashes) but not emoji, which would print as garbage: drop those.
+  const clean = s => (s || '').replace(/ /g, ' ')
+    .replace(/[^\n\x20-\x7E¡-ÿŒœŠšŸŽžƒˆ˜–—‘-‚“-„†-•…‰‹›€™]/g, '')
+    .replace(/ {2,}/g, ' ').replace(/ +\n/g, '\n').trim();
+  const picked = sel => [...document.querySelectorAll(sel)].map(el => clean(el.textContent)).filter(Boolean);
   doc.setFontSize(18);
   doc.text('UnBroken: Module 4 Reflections', 20, 20);
   doc.setFontSize(11);
@@ -569,18 +575,29 @@ function downloadReflections() {
   doc.setTextColor(0);
   let y = 45;
   [
+    { label: 'How I arrived today', text: picked('#grid1 .emotion-btn.selected').join(', ') },
+    { label: 'What sounded familiar', text: [...document.querySelectorAll('#checkboxList input:checked')]
+        .map(cb => clean(cb.closest('.checkbox-item')?.querySelector('.item-label')?.textContent)).filter(Boolean).map(t => '-  ' + t).join('\n') },
     { label: 'Wise Mind reflection, a decision I am sitting with', id: 'reflectWM' },
     { label: 'A signal I noticed in my job search', id: 'reflect1' },
+    { label: 'How I left this module', text: picked('#grid2 .emotion-btn.selected').join(', ') },
   ].forEach(r => {
-    const val = document.getElementById(r.id)?.value || '(not answered)';
+    // The two written answers always print ("not answered" if empty); choices print only if made.
+    const val = r.id ? (clean(document.getElementById(r.id)?.value) || '(not answered)') : clean(r.text);
+    if (!val) return;
+    if (y > 262) { doc.addPage(); y = 20; }
     doc.setFont(undefined, 'bold');
     doc.setFontSize(12);
     doc.text(r.label, 20, y); y += 8;
     doc.setFont(undefined, 'normal');
     doc.setFontSize(11);
-    const lines = doc.splitTextToSize(val, 170);
-    doc.text(lines, 20, y);
-    y += lines.length * 7 + 10;
+    // line by line, so a long answer carries on to the next page
+    doc.splitTextToSize(val, 170).forEach(line => {
+      if (y > 280) { doc.addPage(); y = 20; }
+      doc.text(line, 20, y);
+      y += 7;
+    });
+    y += 10;
   });
   doc.save('unbroken-module4-reflections.pdf');
 }
